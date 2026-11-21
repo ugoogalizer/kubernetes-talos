@@ -1,0 +1,23 @@
+# Ubuntu 26.04 cloud image: golden base disk that VMs clone their OS disk from (a VM's dataVolumeTemplates source:
+# pvc). Downloaded once and verified here: KubeVirt's VirtualMachine schema drops the http checksum field from
+# dataVolumeTemplates, so a VM can't verify a download itself.
+# A new release: add a new DataVolume beside this one (VMs keep cloning the one they name) rather than editing it.
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: ubuntu-26.04-cloudimg
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  source:
+    http:
+      url: https://cloud-images.ubuntu.com/releases/resolute/release-20261108/ubuntu-26.04-server-cloudimg-amd64.img # release-20261108 as at 20261122 https://cloud-images.ubuntu.com/releases/resolute/
+      checksum: sha256:7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9
+  storage:
+    storageClassName: managed-nfs-storage-retain
+    accessModes:
+      - ReadWriteMany
+    volumeMode: Filesystem
+    resources:
+      requests:
+        storage: 8Gi # image is 3.5 GiB (virtual size)

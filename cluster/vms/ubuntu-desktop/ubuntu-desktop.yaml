@@ -1,9 +1,10 @@
 # Ubuntu 26.04 LTS desktop VM. Configuration is here in git; start/stop it and use its screen (VNC) from Headlamp.
 # Runs on maurice with its OS disk on that node's local disk (local-path), like win11.
-# No installer: the OS disk is Ubuntu's official cloud image (downloaded and checksum-verified by CDI, grown to
+# No installer: the OS disk is a clone of Ubuntu's official cloud image (cluster/vms/images, grown to
 # 64 GiB), and cloud-init (cloud-init.yaml) creates the user, installs GNOME and sets up GNOME Remote Desktop on first
 # boot, then reboots (about 10 minutes). Then RDP to ubuntu-desktop.rockyroad.rocks (rdp-service.yaml) or SSH.
-# Rebuild from scratch: stop the VM and delete the DataVolume ubuntu-desktop-os; the next start re-imports.
+# Rebuild from scratch: stop the VM and delete the DataVolume ubuntu-desktop-os. KubeVirt re-creates it straight away
+# from the template as it is in the cluster at that moment (it never updates an existing one).
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
@@ -18,9 +19,9 @@ spec:
         name: ubuntu-desktop-os
       spec:
         source:
-          http:
-            url: https://cloud-images.ubuntu.com/releases/resolute/release-20261108/ubuntu-26.04-server-cloudimg-amd64.img # release-20261108 as at 20261122 https://cloud-images.ubuntu.com/releases/resolute/
-            checksum: sha256:7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9
+          pvc: # clone of the verified cloud image (cluster/vms/images/ubuntu-26.04-cloudimg.yaml)
+            namespace: vms
+            name: ubuntu-26.04-cloudimg
         storage:
           storageClassName: local-path
           accessModes:
