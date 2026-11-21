@@ -1,9 +1,9 @@
 # Ubuntu 26.04 LTS desktop VM. Configuration is here in git; start/stop it and use its screen (VNC) from Headlamp.
 # Runs on maurice with its OS disk on that node's local disk (local-path), like win11.
-# Install: start the VM, open VNC, choose "Try or Install Ubuntu" and install to the 64 GiB virtio disk (Linux has
-# the drivers built in). Then remove the installer cdrom here and its ISO DataVolume is free for the next VM.
-# Remote desktop afterwards: Settings > System > Remote Desktop (GNOME's built-in RDP server), then RDP to
-# ubuntu-desktop.rockyroad.rocks (rdp-service.yaml).
+# No installer: the OS disk is Ubuntu's official cloud image (downloaded and checksum-verified by CDI, grown to
+# 64 GiB), and cloud-init (cloud-init.yaml) creates the user, installs GNOME and sets up GNOME Remote Desktop on first
+# boot, then reboots (about 10 minutes). Then RDP to ubuntu-desktop.rockyroad.rocks (rdp-service.yaml) or SSH.
+# Rebuild from scratch: stop the VM and delete the DataVolume ubuntu-desktop-os; the next start re-imports.
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
@@ -18,7 +18,9 @@ spec:
         name: ubuntu-desktop-os
       spec:
         source:
-          blank: {}
+          http:
+            url: https://cloud-images.ubuntu.com/releases/resolute/release-20261108/ubuntu-26.04-server-cloudimg-amd64.img # release-20261108 as at 20261122 https://cloud-images.ubuntu.com/releases/resolute/
+            checksum: sha256:7b90593f5532b49b7e3fe3d2743f0d1f0d822e5b07cebcd8e00c0df8069ecab9
         storage:
           storageClassName: local-path
           accessModes:
@@ -62,12 +64,11 @@ spec:
               type: tablet
               bus: usb
           disks:
-            - name: installer
-              bootOrder: 1 # empty disk on first boot, so the CD boots; afterwards GRUB on the disk
-              cdrom:
-                bus: sata
             - name: os
-              bootOrder: 2
+              bootOrder: 1
+              disk:
+                bus: virtio
+            - name: cloudinit
               disk:
                 bus: virtio
           interfaces:
@@ -78,9 +79,10 @@ spec:
         - name: default
           pod: {}
       volumes:
-        - name: installer
-          dataVolume:
-            name: ubuntu-26.04-desktop-iso
         - name: os
           dataVolume:
             name: ubuntu-desktop-os
+        - name: cloudinit
+          cloudInitNoCloud:
+            secretRef:
+              name: ubuntu-desktop-cloudinit # rendered by the ExternalSecret in cloud-init.yaml

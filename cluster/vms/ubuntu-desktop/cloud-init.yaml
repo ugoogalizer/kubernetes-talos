@@ -1,0 +1,98 @@
+# First-boot configuration for ubuntu-desktop (cloud-init, attached to the VM as a NoCloud disk).
+# The template is here in git; only the username and password come from Bitwarden. ESO renders the result into the
+# Secret ubuntu-desktop-cloudinit, which the VM mounts.
+# On first boot: create the user, install the GNOME desktop and set up GNOME Remote Desktop in system (headless)
+# mode, so RDP to ubuntu-desktop.rockyroad.rocks gives the GDM login screen and a full Wayland session. Then reboot.
+# cloud-init runs once per disk: editing this later does not change an existing VM. Delete the DataVolume
+# ubuntu-desktop-os to rebuild from scratch.
+# https://cloudinit.readthedocs.io/en/latest/reference/examples.html
+# https://gitlab.gnome.org/GNOME/gnome-remote-desktop (grdctl --system)
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ubuntu-desktop-cloudinit
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: bitwarden-secretsmanager
+  target:
+    name: ubuntu-desktop-cloudinit
+    creationPolicy: Owner
+    template:
+      type: Opaque
+      engineVersion: v2
+      data:
+        # toJson quotes the values safely (a JSON string is a valid YAML string), whatever characters they contain.
+        userdata: |
+          #cloud-config
+          hostname: ubuntu-desktop
+          fqdn: ubuntu-desktop.rockyroad.rocks
+          timezone: Australia/Sydney
+          locale: en_AU.UTF-8
+          keyboard:
+            layout: us
+
+          users:
+            - name: {{ .username | toJson }}
+              gecos: {{ .username | toJson }}
+              groups: [adm, sudo]
+              shell: /bin/bash
+              lock_passwd: false
+              ssh_authorized_keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICSMVyoZyyybS6jyvm5SE+Rm4/PCePnn+exsdz5eOp3F ubuntu-desktop
+          chpasswd:
+            expire: false
+            users:
+              - name: {{ .username | toJson }}
+                password: {{ .password | toJson }}
+                type: text
+          ssh_pwauth: false # SSH by key only; the password is for the desktop login and sudo
+
+          package_update: true
+          package_upgrade: true
+          packages:
+            - ubuntu-desktop-minimal # GNOME (Wayland), GDM and gnome-remote-desktop
+            - qemu-guest-agent # lets KubeVirt/Headlamp show the guest's IP, OS and logged-in users
+
+          write_files:
+            # Read once by the setup script below, then deleted.
+            - path: /root/grd-password
+              permissions: "0600"
+              content: {{ .password | toJson }}
+            - path: /root/setup-remote-desktop.sh
+              permissions: "0700"
+              content: |
+                #!/bin/bash
+                # GNOME Remote Desktop, system mode: RDP connects to GDM's remote login, then a normal GNOME
+                # session starts for whoever logs in. The RDP connection credentials are the same as the account.
+                set -euo pipefail
+                dir=/var/lib/gnome-remote-desktop
+                openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 -nodes \
+                  -subj "/CN=ubuntu-desktop.rockyroad.rocks" \
+                  -keyout "$dir/rdp-tls.key" -out "$dir/rdp-tls.crt"
+                chown gnome-remote-desktop:gnome-remote-desktop "$dir/rdp-tls.key" "$dir/rdp-tls.crt"
+                chmod 600 "$dir/rdp-tls.key"
+                grdctl --system rdp set-tls-key "$dir/rdp-tls.key"
+                grdctl --system rdp set-tls-cert "$dir/rdp-tls.crt"
+                grdctl --system rdp set-credentials "$1" "$(cat /root/grd-password)"
+                grdctl --system rdp enable
+                systemctl enable gnome-remote-desktop.service
+                rm -f /root/grd-password
+
+          runcmd:
+            - systemctl set-default graphical.target
+            - systemctl enable qemu-guest-agent
+            - [/root/setup-remote-desktop.sh, {{ .username | toJson }}]
+
+          power_state:
+            mode: reboot # come up into GDM with remote login running
+            message: cloud-init finished, rebooting into the desktop
+            condition: true
+  data:
+    - secretKey: username
+      remoteRef:
+        key: "af4dc35b-1f3a-4622-934a-b509014a52f3" # ubuntu-vm-user
+    - secretKey: password
+      remoteRef:
+        key: "1cf8ef03-8961-4f44-a7b9-b509014a6a6f" # ubuntu-vm-password (plain text: RDP needs it)
