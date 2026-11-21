@@ -83,6 +83,8 @@ spec:
           runcmd:
             - systemctl set-default graphical.target
             - systemctl enable qemu-guest-agent
+            # App Center: the desktop ISO seeds it as a snap; the ubuntu-desktop-minimal deb doesn't pull it in.
+            - snap install snap-store
             - [/root/setup-remote-desktop.sh, {{ .username | toJson }}]
 
           power_state:
