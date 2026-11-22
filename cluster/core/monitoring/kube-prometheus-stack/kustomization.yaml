@@ -19,4 +19,5 @@ resources:
   - ./resources/namespace.yaml
   - ./resources/grafana-oidc-externalsecret.yaml
   - ./resources/alertmanager-ntfy-externalsecret.yaml
+  - ./resources/alertmanager-deadmans-switch-externalsecret.yaml
   - ./resources/grafana-httproute.yaml

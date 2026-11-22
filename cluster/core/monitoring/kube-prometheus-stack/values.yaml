@@ -87,9 +87,14 @@ alertmanager:
       group_interval: 5m
       repeat_interval: 12h
       routes:
-        # Watchdog always fires (it proves the pipeline works; step 4 sends it to a dead man's switch).
-        - receiver: "null"
+        # Dead man's switch: Watchdog always fires while Prometheus and Alertmanager work, and is re-sent every 5m to
+        # an external heartbeat check (healthchecks.io). If the pings stop (cluster, power or internet down), that
+        # service notifies the user by a path that doesn't depend on this cluster.
+        - receiver: deadmans-switch
           matchers: ['alertname = "Watchdog"']
+          group_wait: 0s
+          group_interval: 1m
+          repeat_interval: 5m
         - receiver: "null"
           matchers: ['alertname = "InfoInhibitor"']
         # Accepted limitation: neither storage class has CSI smart clone (CDI clones are host-assisted copies), so
@@ -101,6 +106,11 @@ alertmanager:
           matchers: ['severity = "info"']
     receivers:
       - name: "null"
+      - name: deadmans-switch
+        webhook_configs:
+          # The ping URL (https://hc-ping.com/<uuid>) is a credential: from ExternalSecret alertmanager-deadmans-switch.
+          - url_file: /etc/alertmanager/secrets/alertmanager-deadmans-switch/url
+            send_resolved: false
       - name: ntfy
         webhook_configs:
           - url: 'http://ntfy-http-svc.ntfy.svc.cluster.local/alerts?template=talos-gpu&icon=https%3A%2F%2Fraw.githubusercontent.com%2Fkubernetes%2Fkubernetes%2Fv1.36.6%2Flogo%2Flogo.png&tags={{ template "ntfy.tags" . }}&click={{ template "ntfy.click" . }}&actions={{ template "ntfy.actions" . }}'
@@ -163,6 +173,7 @@ alertmanager:
   alertmanagerSpec:
     secrets:
       - alertmanager-ntfy
+      - alertmanager-deadmans-switch
     resources:
       requests:
         cpu: 10m
