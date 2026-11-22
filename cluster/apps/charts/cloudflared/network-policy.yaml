@@ -94,6 +94,16 @@ spec:
             - port: "8080"
               protocol: TCP
 
+    # ntfy.rockyroad.rocks -> ntfy-http-svc.ntfy:80 (targetPort 8080)
+    - toServices:
+        - k8sService:
+            serviceName: ntfy-http-svc
+            namespace: ntfy
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+
     # argo-cd.rockyroad.rocks -> argocd-server.argocd:80 (targetPort 8080)
     # (previously also allowed ALL ports to EVERY pod in argocd: repo-server, redis, controller - removed 20261114)
     - toServices:
