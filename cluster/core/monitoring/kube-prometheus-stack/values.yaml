@@ -92,6 +92,10 @@ alertmanager:
           matchers: ['alertname = "Watchdog"']
         - receiver: "null"
           matchers: ['alertname = "InfoInhibitor"']
+        # Accepted limitation: neither storage class has CSI smart clone (CDI clones are host-assisted copies), so
+        # CDI always reports the default StorageProfile as degraded. Host-assisted clones work fine here.
+        - receiver: "null"
+          matchers: ['alertname = "CDIDefaultStorageClassDegraded"']
         # severity=info rules (CPUThrottlingHigh, KubeQuotaAlmostFull, ...) are advisory: Grafana only, no phone.
         - receiver: "null"
           matchers: ['severity = "info"']
@@ -237,6 +241,10 @@ prometheus-node-exporter:
     limits:
       memory: 128Mi
 kube-state-metrics:
+  # KubeVirt's KubeVirtNoAvailableNodesToRunVMs reads kube_node_labels{label_kubevirt_io_schedulable="true"}; without
+  # this allowlist the label isn't exported and the alert fires although both nodes are schedulable.
+  metricLabelsAllowlist:
+    - nodes=[kubevirt.io/schedulable]
   resources:
     requests:
       cpu: 10m
