@@ -18,4 +18,5 @@ helmCharts:
 resources:
   - ./resources/namespace.yaml
   - ./resources/grafana-oidc-externalsecret.yaml
+  - ./resources/alertmanager-ntfy-externalsecret.yaml
   - ./resources/grafana-httproute.yaml

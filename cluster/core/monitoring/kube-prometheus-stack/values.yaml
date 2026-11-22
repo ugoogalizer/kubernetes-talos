@@ -73,10 +73,92 @@ prometheus:
         memory: 6Gi
 
 # --- Alertmanager ----------------------------------------------------------------------------------------------------
-# Runs with the chart's default config (all alerts go to the "null" receiver): alerts are visible in Grafana and the
-# Alertmanager API, but nothing is sent yet. Notification channel: roadmap Phase 3.9 / 3.5 Stage 3.
+# Notifications go to ntfy (namespace ntfy, topic "alerts"; ntfy's NetworkPolicy admits Alertmanager).
+# ntfy's own template "talos-gpu" renders title, message and priority from the webhook body; ntfy.tmpl below adds the
+# emoji tags, the tap target and the buttons as URL query parameters. Tested end to end on 20261122 with Alertmanager
+# 0.35.0 → ntfy 2.38.1. tplConfig stays false, so the {{ }} below reach Alertmanager untouched by Helm.
 alertmanager:
+  config:
+    # global and inhibit_rules: chart defaults (critical mutes warning/info of the same alert, InfoInhibitor).
+    route:
+      receiver: ntfy
+      group_by: [alertname, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        # Watchdog always fires (it proves the pipeline works; step 4 sends it to a dead man's switch).
+        - receiver: "null"
+          matchers: ['alertname = "Watchdog"']
+        - receiver: "null"
+          matchers: ['alertname = "InfoInhibitor"']
+        # severity=info rules (CPUThrottlingHigh, KubeQuotaAlmostFull, ...) are advisory: Grafana only, no phone.
+        - receiver: "null"
+          matchers: ['severity = "info"']
+    receivers:
+      - name: "null"
+      - name: ntfy
+        webhook_configs:
+          - url: 'http://ntfy-http-svc.ntfy.svc.cluster.local/alerts?template=talos-gpu&icon=https%3A%2F%2Fraw.githubusercontent.com%2Fkubernetes%2Fkubernetes%2Fv1.36.6%2Flogo%2Flogo.png&tags={{ template "ntfy.tags" . }}&click={{ template "ntfy.click" . }}&actions={{ template "ntfy.actions" . }}'
+            send_resolved: true
+            http_config:
+              authorization:
+                # Publish-only token for user "alertmanager" (topic alerts, write-only), from ExternalSecret
+                # alertmanager-ntfy, mounted via alertmanagerSpec.secrets.
+                credentials_file: /etc/alertmanager/secrets/alertmanager-ntfy/token
+  templateFiles:
+    ntfy.tmpl: |-
+      {{/* ntfy query parameters, built per alert group. ntfy's own template (talos-gpu.yml) renders title, message and
+           priority from the webhook body; these add what ntfy templates can't: emoji tags, the tap target, buttons. */}}
+
+      {{ define "ntfy.severity" -}}
+      {{- if eq .Status "resolved" }}white_check_mark
+      {{- else if eq .CommonLabels.severity "critical" }}rotating_light
+      {{- else if eq .CommonLabels.severity "warning" }}warning
+      {{- else }}information_source{{ end -}}
+      {{- end }}
+
+      {{ define "ntfy.category" -}}
+      {{- $n := .CommonLabels.alertname -}}
+      {{- if match "Cert|TLS|Expir" $n }}closed_lock_with_key
+      {{- else if match "Disk|Filesystem|PersistentVolume|Volume|Storage|Inode" $n }}floppy_disk
+      {{- else if match "Memory|OOM" $n }}brain
+      {{- else if match "CPU|Throttl|Load" $n }}zap
+      {{- else if match "Network|Cilium|Hubble|DNS|Conntrack" $n }}globe_with_meridians
+      {{- else if match "Virt|CDI|VM" $n }}computer
+      {{- else if match "Node|Kubelet|Clock" $n }}desktop_computer
+      {{- else if match "Prometheus|Alertmanager|Target|Watchdog|Config" $n }}satellite
+      {{- else if match "Pod|Container|CrashLoop|Job|Deployment|StatefulSet|DaemonSet|Replica|HPA" $n }}package
+      {{- else if match "Kube|APIServer|Etcd" $n }}gear
+      {{- else }}bell{{ end -}}
+      {{- end }}
+
+      {{/* Tags: the two emoji shortcodes show before the title; the namespace shows as a plain tag. */}}
+      {{ define "ntfy.tags" -}}
+      {{ template "ntfy.severity" . }},{{ template "ntfy.category" . }}{{ with .CommonLabels.namespace }},{{ . }}{{ end }}
+      {{- end }}
+
+      {{/* Grafana (LAN) views of this alert in Alertmanager: the firing group, and a silence pre-filled with its labels.
+           Each define returns its value already URL-encoded for use as one ntfy query parameter. */}}
+      {{ define "ntfy.click" -}}
+      {{ printf "https://grafana.rockyroad.rocks/alerting/groups?alertmanager=alertmanager&queryString=%s" (printf "alertname=%s" .CommonLabels.alertname | urlquery) | urlquery }}
+      {{- end }}
+
+      {{/* Up to three buttons (ntfy's limit), simple format "view, <label>, <url>; ...". */}}
+      {{ define "ntfy.actions" -}}
+      {{- $q := printf "alertname=%s" .CommonLabels.alertname | urlquery -}}
+      {{- $a := printf "view, Grafana, https://grafana.rockyroad.rocks/alerting/groups?alertmanager=alertmanager&queryString=%s" $q -}}
+      {{- if eq .Status "firing" -}}
+        {{- $s := printf "https://grafana.rockyroad.rocks/alerting/silence/new?alertmanager=alertmanager&matcher=%s" $q -}}
+        {{- with .CommonLabels.namespace }}{{ $s = printf "%s&matcher=%s" $s (printf "namespace=%s" . | urlquery) }}{{ end -}}
+        {{- $a = printf "%s; view, Silence, %s" $a $s -}}
+      {{- end -}}
+      {{- with .CommonAnnotations.runbook_url }}{{ $a = printf "%s; view, Runbook, %s" $a . }}{{ end -}}
+      {{ $a | urlquery }}
+      {{- end }}
   alertmanagerSpec:
+    secrets:
+      - alertmanager-ntfy
     resources:
       requests:
         cpu: 10m
