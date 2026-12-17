@@ -174,7 +174,7 @@ curl https://bws.bitwarden.com/install | sh
 
 # install kubectl
 mkdir ~/.local/bin
-curl -LO "https://dl.k8s.io/release/v1.36.6/bin/linux/amd64/kubectl" # match the cluster minor (±1)
+curl -LO "https://dl.k8s.io/release/v1.36.8/bin/linux/amd64/kubectl" # match the cluster minor (±1)
 cp ./kubectl ~/.local/bin
 
 # install talosctl
@@ -228,6 +228,7 @@ If you need to upgrade the Talos Linux cluster, either in version or adding exte
 # TALOSVERSION=v1.13.0
 # TALOSVERSION=v1.13.12  (2026-11, then straight on to v1.14.6; same schematic)
 # TALOSVERSION=v1.14.6
+# TALOSVERSION=v1.14.8  (2026-12, security patch; same schematic)
 # NOTE (1.14+): don't regenerate + apply-config with a 1.14 client without reviewing it first: gen config now
 #   adds a SecurityProfileConfig with workloadIsolation: true, which upgrades on their own do not enable.
 
