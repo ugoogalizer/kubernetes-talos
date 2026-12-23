@@ -20,6 +20,8 @@ resources:
   - ./resources/bitwarden-certificate.yaml
   # - ./resources/bitwarden-certificate-bundle.yaml
   - ./resources/cluster-secret-store.yaml
+  - ./resources/servicemonitor.yaml
+  - ./resources/prometheus-rules.yaml
 
 patches:
   # The sdk server only loads its TLS cert at startup. Have Reloader restart it

@@ -1,0 +1,35 @@
+# Alerts for the external-secrets -> bitwarden-sdk-server path. Routed to ntfy by Alertmanager (severity warning/critical).
+# Added after a stale CA in bitwarden-tls-certs expired (2026-12-17) and every ExternalSecret failed for 5 days unnoticed.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: external-secrets
+  labels:
+    app.kubernetes.io/name: external-secrets
+spec:
+  groups:
+    - name: external-secrets
+      rules:
+        - alert: ExternalSecretNotReady
+          expr: externalsecret_status_condition{type="Ready", status="False"} == 1
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: ExternalSecret {{ $labels.namespace }}/{{ $labels.name }} has not synced for 30m
+            description: Check the external-secrets controller logs; if many fail at once suspect the bitwarden-sdk-server TLS chain (bitwarden-tls-certs).
+        - alert: ExternalSecretsWidespreadFailure
+          expr: count(externalsecret_status_condition{type="Ready", status="False"} == 1) > 3
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: More than 3 ExternalSecrets are failing
+            description: Likely the Bitwarden store or the sdk-server TLS certificate, not individual secrets.
+        - alert: ExternalSecretsControllerDown
+          expr: absent(up{job=~".*external-secrets.*", namespace="external-secrets"} == 1)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: external-secrets metrics are missing (controller down or not scraped)

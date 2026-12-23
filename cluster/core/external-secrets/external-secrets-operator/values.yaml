@@ -52,6 +52,12 @@ rbac:
   create: true
   servicebindings:
     create: true
+# Scraped so the ExternalSecret alerts in resources/prometheus-rules.yaml work (the 202612 outage went unnoticed for
+# 5 days without them). The chart's own ServiceMonitor is gated on a cluster API-capability check that offline
+# renders can't satisfy, so resources/servicemonitor.yaml scrapes the chart's metrics Service instead.
+metrics:
+  service:
+    enabled: true
 serviceMonitor:
   enabled: false
 webhook:
