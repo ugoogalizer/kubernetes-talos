@@ -19,3 +19,4 @@ resources:
   - ./resources/secret-cloudflare-credentials.yaml
   - ./resources/cluster-issuer-production.yaml
   - ./resources/cluster-issuer-staging.yaml
+  - ./resources/prometheus-rules.yaml

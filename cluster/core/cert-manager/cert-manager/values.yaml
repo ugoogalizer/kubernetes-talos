@@ -1,11 +1,10 @@
 crds:
   enabled: true
-# prometheus:
-#   enabled: true
-#   servicemonitor:
-#     enabled: true
-#     labels:
-#       release: kube-prometheus-stack
+# Scraped so the alerts in resources/prometheus-rules.yaml work.
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true
 # leaderElection:
 #   namespace: cert-manager
 clusterResourceNamespace: cert-manager
