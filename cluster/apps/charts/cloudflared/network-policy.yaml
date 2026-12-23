@@ -114,6 +114,16 @@ spec:
             - port: "8000"
               protocol: TCP
 
+    # bricks-mcp.rockyroad.rocks -> brick-work-mcp-http-svc.brick-work:80 (targetPort 8000)
+    - toServices:
+        - k8sService:
+            serviceName: brick-work-mcp-http-svc
+            namespace: brick-work
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+
     # argo-cd.rockyroad.rocks -> argocd-server.argocd:80 (targetPort 8080)
     # (previously also allowed ALL ports to EVERY pod in argocd: repo-server, redis, controller - removed 20261114)
     - toServices:
