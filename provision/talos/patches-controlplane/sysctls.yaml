@@ -1,0 +1,8 @@
+machine:
+  sysctls:
+    # Matter over Thread: a Thread border router on the LAN advertises the route to its mesh in an IPv6 Router
+    # Advertisement (route information option). Linux ignores those by default. eno2 is the LAN NIC; it does not
+    # route IPv6 (pods are IPv4 only), and forwarding on would make the kernel slow to recover lost routes.
+    net.ipv6.conf.eno2.accept_ra: "2"
+    net.ipv6.conf.eno2.accept_ra_rt_info_max_plen: "64"
+    net.ipv6.conf.eno2.forwarding: "0"
