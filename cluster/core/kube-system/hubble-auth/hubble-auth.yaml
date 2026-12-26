@@ -1,0 +1,164 @@
+# Keycloak sign-in in front of Hubble UI, which has no authentication of its own. Access: group hubble-viewers.
+# Gateway -> this proxy -> hubble-ui. Keycloak's backchannel is reached inside the cluster (backchannelDynamic),
+# so discovery is skipped and only the browser uses the public Keycloak name.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: hubble-auth
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: bitwarden-secretsmanager
+  target:
+    name: hubble-auth
+    creationPolicy: Owner
+  data:
+    - secretKey: client-secret
+      remoteRef:
+        key: "d448e0f8-42df-4a5d-b60f-b52c0030d67d"
+    - secretKey: cookie-secret
+      remoteRef:
+        key: "848282c9-2a46-4786-990d-b52c003118c4"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hubble-auth
+spec:
+  selector:
+    app: hubble-auth
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hubble-auth
+  labels:
+    app: hubble-auth
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hubble-auth
+  template:
+    metadata:
+      labels:
+        app: hubble-auth
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oauth2-proxy
+          image: "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048" # 7.15.6 as at 20261225 https://github.com/oauth2-proxy/oauth2-proxy/releases
+          args:
+            - --provider=keycloak-oidc
+            - --client-id=hubble-ui
+            - --redirect-url=https://cilium-hubble.rockyroad.rocks/oauth2/callback
+            - --skip-oidc-discovery=true
+            - --oidc-issuer-url=https://keycloak.rockyroad.rocks/realms/rockyroadrocks
+            - --login-url=https://keycloak.rockyroad.rocks/realms/rockyroadrocks/protocol/openid-connect/auth
+            - --redeem-url=http://keycloak-service.keycloak.svc.cluster.local:8080/realms/rockyroadrocks/protocol/openid-connect/token
+            - --oidc-jwks-url=http://keycloak-service.keycloak.svc.cluster.local:8080/realms/rockyroadrocks/protocol/openid-connect/certs
+            - --profile-url=http://keycloak-service.keycloak.svc.cluster.local:8080/realms/rockyroadrocks/protocol/openid-connect/userinfo
+            - --validate-url=http://keycloak-service.keycloak.svc.cluster.local:8080/realms/rockyroadrocks/protocol/openid-connect/userinfo
+            - --scope=openid email profile groups
+            - --code-challenge-method=S256
+            - --allowed-group=hubble-viewers
+            - --email-domain=*
+            - --upstream=http://hubble-ui.kube-system.svc.cluster.local:80
+            - --http-address=0.0.0.0:4180
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --cookie-expire=8h
+            - --skip-provider-button=true
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hubble-auth
+                  key: client-secret
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hubble-auth
+                  key: cookie-secret
+          ports:
+            - name: http
+              containerPort: 4180
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            periodSeconds: 30
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hubble-auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app: hubble-auth
+  ingress:
+    - fromEntities:
+        - ingress # Cilium Envoy for the Gateway
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+    - fromEntities:
+        - host # kubelet probes
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s-app: hubble-ui
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": keycloak
+            app: keycloak
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
