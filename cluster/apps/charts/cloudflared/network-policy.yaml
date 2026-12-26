@@ -124,6 +124,16 @@ spec:
             - port: "8000"
               protocol: TCP
 
+    # mealie.rockyroad.rocks -> mealie-http-svc.mealie:9000 (targetPort 9000)
+    - toServices:
+        - k8sService:
+            serviceName: mealie-http-svc
+            namespace: mealie
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+
     # argo-cd.rockyroad.rocks -> argocd-server.argocd:80 (targetPort 8080)
     # (previously also allowed ALL ports to EVERY pod in argocd: repo-server, redis, controller - removed 20261114)
     - toServices:
