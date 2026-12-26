@@ -30,6 +30,7 @@ spec:
       labels:
         app: postgres
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: postgres
           image: postgres:18.7@sha256:e754b839f447639b7004895f4d8a4bfcb4e9dbe3a1bc035f27f646562a16fd61 # 18.7 as at 20261120 https://www.postgresql.org/docs/release/18.7/
@@ -87,7 +88,11 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            app: mealie-backup # selected by the network policy
         spec:
+          automountServiceAccountToken: false
           restartPolicy: OnFailure
           containers:
           - name: pg-backup

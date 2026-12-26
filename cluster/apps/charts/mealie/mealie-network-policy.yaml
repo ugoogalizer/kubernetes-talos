@@ -1,70 +1,130 @@
-# # https://docs.cilium.io/en/stable/security/policy/language/
+# https://docs.cilium.io/en/stable/security/policy/language/
+# Default deny in both directions. The first policy is the baseline for every pod in the namespace (DNS only);
+# the others add exactly what each pod type needs.
 ---
-# Allow access to cluster dns, wolrd and own namespace, but nothing else
-# Note the existance of this policy applies a default deny-all for anything not listed.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: allow-dns-to-cluster
   namespace: mealie
 spec:
-  endpointSelector: {}  # all pods
+  endpointSelector: {}
+  ingress:
+    - fromEntities:
+        - host # kubelet
   egress:
-    - toEndpoints: # need to allow the pods/namespace to contact the cluster DNS service to resolve the FQDNs. 
+    - toEndpoints:
         - matchLabels:
-            "k8s:io.kubernetes.pod.namespace": kube-system # mandatory and doesn't matter that this label doesn't actually exist on the cluster
-            "k8s:k8s-app": kube-dns   # selects the cluster DNS pods, note that the "k8s:" is required to tell Cilium it's not its own label (I think)
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
       toPorts:
         - ports:
             - port: "53"
               protocol: UDP
             - port: "53"
               protocol: TCP
-          rules: # This is mandatory, without this cilium doesn't capture the IP addresses for the FQDN names below to add them to the allow list!
+          rules:
             dns:
-              - matchPattern: "*" # allow all DNS lookups
-    #   toPorts:
-    #     - ports:
-    #         - port: "443"
-    #           protocol: TCP # Required to allow TCP, UDP and ICMP
-    - toEndpoints: # allow within the namespace - https://cilium.io/blog/2018/09/19/kubernetes-network-policies/
-      - matchLabels:
-          "k8s:io.kubernetes.pod.namespace": mealie
-    - toEndpoints: # allow within the namespace
-      - matchLabels:
-          "k8s:io.kubernetes.pod.namespace": ollama
-    - toEndpoints: # allow within the namespace
-      - matchLabels:
-          "k8s:io.kubernetes.pod.namespace": vllm
-    - toEndpoints: # allow within the namespace
-      - matchLabels:
-          "k8s:io.kubernetes.pod.namespace": keycloak
-    # Apps served through the Cilium gateway (keycloak.rockyroad.rocks from 2026-11-15): connections to the
-    # gateway's address are handled by Cilium's Envoy, which carries the reserved `ingress` identity.
-    - toEntities:
-        - ingress
+              - matchPattern: "*"
+# App. Public egress is for recipe and image imports from arbitrary sites, so it cannot be an FQDN list.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mealie-app
+  namespace: mealie
+spec:
+  endpointSelector: 
+    matchLabels:
+      app: mealie
+  ingress:
+    - fromEntities:
+        - ingress # Cilium Envoy for the Gateway
       toPorts:
         - ports:
-            - port: "443"
+            - port: "9000"
               protocol: TCP
-
-    # Allow public internet but not local networks
-    # - toEntities:
-    #     - world # allows access to local networks - not ok!
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": cloudflared
+            pod: cloudflared
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mealie-mcp
+            app: mealie-mcp
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": mealie
+            app: postgres
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    # OIDC discovery, token and key requests (Keycloak backchannel)
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": keycloak
+            app: keycloak
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # Public internet, web ports only. No private, carrier-grade NAT or link-local ranges.
     - toCIDRSet:
         - cidr: 0.0.0.0/0
           except:
             - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 169.254.0.0/16
             - 172.16.0.0/12
             - 192.168.0.0/16
-            # to test, exec into a pod and try: 
-            # curl https://10.20.10.1 -k
-            # curl mealie-http-svc.mealie.svc.cluster.local:9000
-            # curl https://www.google.com.au
-    # - toFQDNs: # Allow the container to connect to websites
-    #     - matchName: "keycloak.rockyroad.rocks" 
-    #     - matchName: "www.recipetineats.com" 
- 
-# # Testing pod: 
-
-# kubectl -n mealie run test-pod   --rm -i --tty   --image=curlimages/curl:8.1.2   --restart=Never   -- sh
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+# Database: only the app and the backup job may connect. Nothing beyond the baseline on the way out.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mealie-postgres
+  namespace: mealie
+spec:
+  endpointSelector:
+    matchLabels:
+      app: postgres
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: mealie
+        - matchLabels:
+            app: mealie-backup
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+# Backup job: database only.
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mealie-backup
+  namespace: mealie
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mealie-backup
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: postgres
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP

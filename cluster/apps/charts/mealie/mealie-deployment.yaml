@@ -23,6 +23,7 @@ spec:
         app: mealie
         app.kubernetes.io/name: mealie # required for Homepage
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: mealie
           # v3.31.0 as at 20261122 https://github.com/mealie-recipes/mealie/releases (from v3.9.2; security fixes in
