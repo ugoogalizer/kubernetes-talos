@@ -9,6 +9,27 @@ metadata:
   namespace: gloomhaven
 spec:
   endpointSelector: {}  # all pods
+  # In: this namespace, the gateway, the tunnel connector and the kubelet. Nothing else.
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": gloomhaven
+    - fromEntities:
+        - ingress # Cilium Envoy for the Gateway
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": cloudflared
+            pod: cloudflared
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEntities:
+        - host # kubelet
   egress:
     - toEndpoints: # need to allow the pods/namespace to contact the cluster DNS service to resolve the FQDNs. 
         - matchLabels:
