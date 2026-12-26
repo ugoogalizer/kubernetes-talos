@@ -25,6 +25,13 @@ gatewayAPI:
 hostPort:
   enabled: true
 hubble:
+  # Count dropped connections (including network policy denials) by source and destination for Prometheus.
+  metrics:
+    enabled:
+      - "drop:labelsContext=source_namespace,source_workload,destination_namespace,destination_workload,destination_ip,traffic_direction"
+    serviceMonitor:
+      enabled: true
+      interval: 30s
   relay:
     enabled: true
   ui:
