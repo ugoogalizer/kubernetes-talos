@@ -145,16 +145,6 @@ spec:
             - port: "8080"
               protocol: TCP
 
-    # cilium-hubble.rockyroad.rocks -> hubble-ui.kube-system:80 (targetPort 8081)
-    - toServices:
-        - k8sService:
-            serviceName: hubble-ui
-            namespace: kube-system
-      toPorts:
-        - ports:
-            - port: "8081"
-              protocol: TCP
-
     # homeassistant.rockyroad.rocks -> home-assistant-lb.home-assistant:8123
     # Home Assistant runs hostNetwork, so its endpoint is the node itself ("host" entity), not a pod.
     # Works because HA and cloudflared both run on maurice-02 (maurice is tainted). If either moves to another
