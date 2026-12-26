@@ -66,6 +66,12 @@ spec:
       - namespaceSelector:
           matchLabels:
             kubernetes.io/metadata.name: wallos # allow wallos to connect to the service
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            app: hubble-auth # Hubble UI sign-in proxy
   additionalOptions:
     - name: hostname-debug
       value: 'true'
