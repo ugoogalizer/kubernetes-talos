@@ -20,6 +20,7 @@ resources:
   - ./resources/ha-gateway.yaml
   - ./resources/hubble-ui-httproute.yaml
   - ./resources/hubble-ui-network-policy.yaml
+  - ./resources/hubble-relay-network-policy.yaml
   - ./resources/cilium-l2-announcement-policy.yaml
   - ./resources/cilium-load-balancer-ip-pool.yaml
 
