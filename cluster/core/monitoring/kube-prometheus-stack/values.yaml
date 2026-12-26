@@ -97,6 +97,9 @@ alertmanager:
           repeat_interval: 5m
         - receiver: "null"
           matchers: ['alertname = "InfoInhibitor"']
+        # Rules labelled notify=dashboard are reviewed in Grafana and never sent to the phone (still being tuned).
+        - receiver: "null"
+          matchers: ['notify = "dashboard"']
         # Accepted limitation: neither storage class has CSI smart clone (CDI clones are host-assisted copies), so
         # CDI always reports the default StorageProfile as degraded. Host-assisted clones work fine here.
         - receiver: "null"

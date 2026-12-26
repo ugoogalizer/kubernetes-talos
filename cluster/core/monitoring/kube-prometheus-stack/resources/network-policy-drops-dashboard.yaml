@@ -1,0 +1,126 @@
+# Loaded by Grafana's dashboard sidecar (label grafana_dashboard).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: network-policy-drops-dashboard
+  labels:
+    grafana_dashboard: "1"
+data:
+  network-policy-drops.json: |
+    {
+      "uid": "network-policy-drops",
+      "title": "Network policy drops",
+      "schemaVersion": 39,
+      "time": {
+        "from": "now-7d",
+        "to": "now"
+      },
+      "refresh": "5m",
+      "panels": [
+        {
+          "id": 1,
+          "title": "Alert history (when each alert was firing)",
+          "type": "state-timeline",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 10
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "max by (alertname, source_namespace, source_workload, destination_namespace, destination_workload, destination_ip) (ALERTS{alertname=~\"NetworkPolicy.*Denied\",alertstate=\"firing\"})",
+              "refId": "A",
+              "legendFormat": "{{alertname}}: {{source_namespace}}/{{source_workload}} -> {{destination_namespace}}/{{destination_workload}} {{destination_ip}}"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Denied connections in the selected period",
+          "type": "table",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 10,
+            "w": 24,
+            "h": 12
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sort_desc(sum by (source_namespace, source_workload, destination_namespace, destination_workload, destination_ip, traffic_direction) (increase(hubble_drop_total{reason=~\"POLICY_DENIED|POLICY_DENY\"}[$__range])) > 0)",
+              "refId": "A",
+              "instant": true,
+              "format": "table"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Denied packets per source namespace",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 22,
+            "w": 24,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (source_namespace) (rate(hubble_drop_total{reason=~\"POLICY_DENIED|POLICY_DENY\"}[5m]))",
+              "refId": "A",
+              "legendFormat": "{{source_namespace}}"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "All drops by reason (check that the data is arriving)",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 30,
+            "w": 24,
+            "h": 7
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "expr": "sum by (reason) (rate(hubble_drop_total[5m]))",
+              "refId": "A",
+              "legendFormat": "{{reason}}"
+            }
+          ]
+        }
+      ]
+    }
