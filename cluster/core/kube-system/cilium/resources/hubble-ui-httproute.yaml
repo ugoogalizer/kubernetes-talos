@@ -24,7 +24,7 @@ spec:
             type: PathPrefix
             value: /
       backendRefs:
-        - name: hubble-ui
+        - name: hubble-auth # sign-in proxy (kube-system/hubble-auth)
           port: 80
       timeouts:
         request: 0s
