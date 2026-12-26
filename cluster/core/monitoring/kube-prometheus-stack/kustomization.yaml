@@ -21,5 +21,3 @@ resources:
   - ./resources/alertmanager-ntfy-externalsecret.yaml
   - ./resources/alertmanager-deadmans-switch-externalsecret.yaml
   - ./resources/grafana-httproute.yaml
-  - ./resources/network-policy-drops-rules.yaml
-  - ./resources/network-policy-drops-dashboard.yaml
